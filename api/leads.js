@@ -1,4 +1,4 @@
-import { sendLeadEmails } from './_send-emails.js';
+import { sendLeadEmailsInBackground } from './_send-emails.js';
 
 export default async function handler(req, res) {
   // CORS
@@ -262,13 +262,10 @@ export default async function handler(req, res) {
     return res.status(500).json({ success: false, error: data });
   }
 
-  // Fire confirmation + broker emails. Never let an email error break the lead.
-  try {
-    const { prenom, nom, email, telephone, marketing, ...dados } = payload;
-    await sendLeadEmails({ produit, prenom, nom, email, telephone, dados });
-  } catch (err) {
-    console.error('sendLeadEmails (leads.js) failed:', err && err.message ? err.message : err);
-  }
+  // 1) Lead gravado: responde já ao cliente.
+  res.status(200).json({ success: true, id: data[0]?.id });
 
-  return res.status(200).json({ success: true, id: data[0]?.id });
+  // 2) Só depois, e-mails em segundo plano (não-bloqueante, timeout 3 s no Brevo).
+  const { prenom, nom, email, telephone, marketing, ...dados } = payload;
+  sendLeadEmailsInBackground({ produit, prenom, nom, email, telephone, dados });
 }
