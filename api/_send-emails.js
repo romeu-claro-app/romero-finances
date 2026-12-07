@@ -335,7 +335,9 @@ async function sendOneEmail(payload) {
       'Content-Type': 'application/json; charset=utf-8',
       'Accept': 'application/json'
     },
-    body: Buffer.from(JSON.stringify(payload), 'utf-8')
+    body: Buffer.from(JSON.stringify(payload), 'utf-8'),
+    // Desiste ao fim de 3 s: o Brevo nunca pode deixar a função pendurada.
+    signal: AbortSignal.timeout(3000)
   });
 
   if (!response.ok) {
@@ -399,6 +401,23 @@ export async function sendLeadEmails(lead) {
   }
 
   return result;
+}
+
+// Dispara os e-mails sem bloquear a resposta ao cliente.
+// Na Vercel, uma promessa solta depois de res.json() pode ser congelada;
+// waitUntil (o mesmo contexto que @vercel/functions usa) mantém a função viva
+// até os e-mails terminarem. Fora da Vercel, fica fire-and-forget simples.
+export function sendLeadEmailsInBackground(lead) {
+  const promise = sendLeadEmails(lead).catch((e) => {
+    console.error('sendLeadEmails failed:', e);
+  });
+  try {
+    const ctx = globalThis[Symbol.for('@vercel/request-context')]?.get?.() ?? {};
+    if (typeof ctx.waitUntil === 'function') ctx.waitUntil(promise);
+  } catch (e) {
+    console.error('waitUntil unavailable:', e);
+  }
+  return promise;
 }
 
 export default sendLeadEmails;
